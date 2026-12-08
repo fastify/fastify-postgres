@@ -92,6 +92,19 @@ function fastifyPostgres (fastify, options, next) {
   delete options.name
 
   const pool = new pg.Pool(options)
+
+  const logPgError = (err) => fastify.log.error(err)
+
+  pool.on('error', logPgError)
+
+  pool.on('acquire', (client) => {
+    client.on('error', logPgError)
+  })
+
+  pool.on('release', (_err, client) => {
+    client.removeListener('error', logPgError)
+  })
+
   const db = {
     connect: pool.connect.bind(pool),
     pool,

@@ -3,6 +3,7 @@ const Fastify = require('fastify')
 const pg = require('pg')
 const fastifyPostgres = require('../index')
 const { connectionString } = require('./helpers')
+const { EventEmitter } = require('node:events')
 
 test('Initalization log tests', async (t) => {
   const realConsole = global.console
@@ -43,4 +44,46 @@ test('Initalization log tests', async (t) => {
     const ready = await ctx.fastify.ready()
     t.assert.ok(ready)
   })
+})
+
+test('Should log pool and client errors', async (t) => {
+  const fastify = Fastify()
+  const loggedErrors = []
+  let pool
+
+  fastify.log.error = (err) => loggedErrors.push(err)
+
+  class FakePool extends EventEmitter {
+    constructor () {
+      super()
+      pool = this
+    }
+
+    connect () {}
+    query () {}
+    end (cb) { cb() }
+  }
+
+  t.after(() => fastify.close())
+
+  await fastify.register(fastifyPostgres, {
+    pg: { ...pg, Pool: FakePool }
+  })
+
+  await fastify.ready()
+
+  const client = new EventEmitter()
+  pool.emit('acquire', client)
+
+  const clientError = new Error('Client error')
+  client.emit('error', clientError)
+
+  pool.emit('release', null, client)
+
+  t.assert.strictEqual(client.listenerCount('error'), 0)
+
+  const poolError = new Error('Pool error')
+  pool.emit('error', poolError)
+
+  t.assert.deepStrictEqual(loggedErrors, [clientError, poolError])
 })
