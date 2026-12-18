@@ -212,7 +212,7 @@ function fastifyPostgres (fastify, options, next) {
 }
 
 module.exports = fp(fastifyPostgres, {
-  fastify: '5.x',
+  fastify: '6.x',
   name: '@fastify/postgres'
 })
 module.exports.default = fastifyPostgres
